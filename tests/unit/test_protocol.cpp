@@ -157,6 +157,40 @@ TEST(ProtocolEncodeRemoteTemp, Low_10_0C) {
     EXPECT_EQ(enc_b, 0x94);  // 20 + 128
 }
 
+TEST(ProtocolEncodeRemoteTemp, LegacyByteSaturatesInsteadOfWrapping) {
+    uint8_t enc_a = 0, enc_b = 0;
+
+    // 8.5 degC is the lowest value byte A can express (2*8.5 - 17 == 0).
+    encode_remote_temperature(8.5f, enc_a, enc_b);
+    EXPECT_EQ(enc_a, 0x00);
+    EXPECT_EQ(enc_b, 0x91);  // 17 + 128
+
+    // Below that, byte A saturates at 0 rather than wrapping to 0xFF (= 136 degC),
+    // and byte B stays exact.
+    encode_remote_temperature(8.0f, enc_a, enc_b);
+    EXPECT_EQ(enc_a, 0x00);
+    EXPECT_EQ(enc_b, 0x90);  // 16 + 128
+    EXPECT_FLOAT_EQ(decode_temperature(0x00, enc_b), 8.0f);
+
+    encode_remote_temperature(0.5f, enc_a, enc_b);
+    EXPECT_EQ(enc_a, 0x00);
+    EXPECT_EQ(enc_b, 0x81);  // 1 + 128
+    EXPECT_FLOAT_EQ(decode_temperature(0x00, enc_b), 0.5f);
+
+    // Negative values keep byte B exact too (byte B covers down to -64 degC).
+    encode_remote_temperature(-5.0f, enc_a, enc_b);
+    EXPECT_EQ(enc_a, 0x00);
+    EXPECT_EQ(enc_b, 0x76);  // -10 + 128
+    EXPECT_FLOAT_EQ(decode_temperature(0x00, enc_b), -5.0f);
+}
+
+TEST(ProtocolEncodeRemoteTemp, BothBytesSaturateAtTheTop) {
+    uint8_t enc_a = 0, enc_b = 0;
+    encode_remote_temperature(200.0f, enc_a, enc_b);
+    EXPECT_EQ(enc_a, 0xFF);
+    EXPECT_EQ(enc_b, 0xFF);
+}
+
 TEST(ProtocolEncodeRemoteTemp, RoundTrip_AllHalfSteps_BothEncodingsAgree) {
     for (float t = 10.0f; t <= 31.5f; t += 0.5f) {
         uint8_t enc_a = 0, enc_b = 0;

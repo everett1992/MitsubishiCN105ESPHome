@@ -70,10 +70,15 @@ inline uint8_t encode_temperature_b(float temperature) {
 /// @param temperature  Remote temperature in °C.
 /// @param[out] enc_a   Output: encoding A byte for the remote temp packet.
 /// @param[out] enc_b   Output: encoding B byte for the remote temp packet.
+/// Byte A is the legacy field, 2 * degC - 17, so it can only express 8.5 degC and up.
+/// Byte B is 2 * degC + 128 and stays exact from -64 degC. Byte A is saturated instead of
+/// left to wrap: 8.0 degC used to encode as 0xFF, which reads back as 136 degC, while byte B
+/// in the same packet was still correct. Saturating keeps the two bytes from contradicting
+/// each other on a cold room, and leaves byte B truthful for units that read it.
 inline void encode_remote_temperature(float temperature, uint8_t& enc_a, uint8_t& enc_b) {
-    float rounded = std::round(temperature * 2.0f);
-    enc_a = static_cast<uint8_t>(rounded - 17);
-    enc_b = static_cast<uint8_t>(rounded + 128);
+    const float rounded = std::round(temperature * 2.0f);
+    enc_a = static_cast<uint8_t>(std::clamp(rounded - 17.0f, 0.0f, 255.0f));
+    enc_b = static_cast<uint8_t>(std::clamp(rounded + 128.0f, 0.0f, 255.0f));
 }
 
 /// Decode an MSZ-A24NA setpoint byte (data[5]) into °C.
