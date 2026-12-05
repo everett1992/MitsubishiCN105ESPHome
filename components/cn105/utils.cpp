@@ -355,19 +355,15 @@ const char* CN105Climate::lookupByteMapValue(const char* valuesMap[], const uint
     return valuesMap[0];
 }
 int CN105Climate::lookupByteMapValue(const int valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo) {
-    int result = cn105_protocol::lookup_value(valuesMap, byteMap, len, byteValue);
-    // Check if the lookup actually found a match vs returned fallback
-    bool found = false;
-    for (int i = 0; i < len; i++) {
-        if (byteMap[i] == byteValue) { found = true; break; }
+    // One scan: the optional says both what was found and whether anything was.
+    const auto value = cn105_protocol::lookup_value_opt(valuesMap, byteMap, len, byteValue);
+    if (value) return *value;
+
+    static cn105_protocol::unknown_lookup_cache unknown_int_value_logs;
+    if (cn105_protocol::first_unknown_lookup(unknown_int_value_logs, debugInfo, byteValue)) {
+        ESP_LOGD("lookup", "%s: value %d not found, returning value at index 0", debugInfo, byteValue);
     }
-    if (!found) {
-        static cn105_protocol::unknown_lookup_cache unknown_int_value_logs;
-        if (cn105_protocol::first_unknown_lookup(unknown_int_value_logs, debugInfo, byteValue)) {
-            ESP_LOGD("lookup", "%s: value %d not found, returning value at index 0", debugInfo, byteValue);
-        }
-    }
-    return result;
+    return valuesMap[0];
 }
 
 #ifndef USE_ESP32
