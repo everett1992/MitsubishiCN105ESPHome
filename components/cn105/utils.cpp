@@ -240,17 +240,34 @@ void CN105Climate::debugSettingsAndStatus(const char* settingName, heatpumpSetti
     this->debugStatus(settingName, status);
 }
 
+namespace {
+/// Write one byte as "XX " and return the new end of the string.
+/// hpPacketDebug() runs for every frame in both directions, so this replaces one
+/// snprintf() call per byte (about 25 per frame) on an 80 MHz ESP8266 with no FPU.
+inline char* append_hex_byte(char* out, uint8_t byte) {
+    static constexpr char kHexDigits[] = "0123456789ABCDEF";
+    *out++ = kHexDigits[byte >> 4];
+    *out++ = kHexDigits[byte & 0x0F];
+    *out++ = ' ';
+    return out;
+}
+}  // namespace
+
 void CN105Climate::hpPacketDebug(const uint8_t* packet, unsigned int length, const char* packetDirection, const char* log_prefix) {
 #if ESPHOME_LOG_LEVEL < ESPHOME_LOG_LEVEL_DEBUG
     return;
 #endif
-    char dataStr[MAX_DATA_BYTES * 3 + 1] = "";
+    // Only the terminator needs initializing; `= ""` zero-filled all 193 bytes on every frame.
+    char dataStr[MAX_DATA_BYTES * 3 + 1];
+    dataStr[0] = '\0';
 
     if (length < 5) {
         // Fallback for too short packets
+        char* out = dataStr;
         for (unsigned int i = 0; i < length; i++) {
-            snprintf(dataStr + i * 3, 4, "%02X ", packet[i]);
+            out = append_hex_byte(out, packet[i]);
         }
+        *out = '\0';
         ESP_LOGD(packetDirection, "SHORT: %s", dataStr);
         return;
     }
@@ -300,20 +317,23 @@ void CN105Climate::hpPacketDebug(const uint8_t* packet, unsigned int length, con
 
     // HEADER: First 5 bytes
     char headerStr[5 * 3 + 1];
+    char* header_out = headerStr;
     for (unsigned int i = 0; i < 5; i++) {
-        snprintf(headerStr + i * 3, 4, "%02X ", packet[i]);
+        header_out = append_hex_byte(header_out, packet[i]);
     }
+    *header_out = '\0';
 
     // DATA: Bytes 5 to Length-2 (payload)
     unsigned int n = 0;
     for (unsigned int i = 5; i + 1 < length && n + 3 < sizeof(dataStr); i++, n += 3) {
-        snprintf(dataStr + n, 4, "%02X ", packet[i]);
+        append_hex_byte(dataStr + n, packet[i]);
     }
     dataStr[n] = '\0';
 
     // CHECKSUM: Last byte
     char csStr[3];
-    snprintf(csStr, sizeof(csStr), "%02X", packet[length - 1]);
+    append_hex_byte(csStr, packet[length - 1]);
+    csStr[2] = '\0';
 
     // Output format: [LABEL:SubLabel ] HEADER -> [ PAYLOAD ] CS
     ESP_LOGD(packetDirection, "%s|%s|->[%s](%s) <%s>",
