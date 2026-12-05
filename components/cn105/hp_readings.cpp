@@ -127,6 +127,14 @@ void CN105Climate::getErrorInfoFromResponsePacket() {
 
 void CN105Climate::getDataFromResponsePacket() {
 
+    // The reply code is the payload's first byte, so a zero-length payload has none:
+    // reading it would pick up the previous frame's byte (FrameParser does not clear its
+    // buffer) and dispatch this reply to whatever request that names.
+    if (this->parser_.data_length() < 1) {
+        ESP_LOGW("Decoder", "Ignoring a 0x62 frame with an empty payload");
+        return;
+    }
+
     // D'abord, laissons l'orchestrateur traiter les codes connus
     const uint8_t code = this->data[0];
     // Replies are matched to requests by order only: one that no request is waiting for
