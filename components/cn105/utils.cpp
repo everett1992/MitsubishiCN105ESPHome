@@ -329,14 +329,14 @@ int CN105Climate::lookupByteMapIndex(const int valuesMap[], int len, int lookupV
     }
     return idx;
 }
-int CN105Climate::lookupByteMapIndex(const char* valuesMap[], int len, const char* lookupValue, const char* debugInfo) {
+int CN105Climate::lookupByteMapIndex(const char* const valuesMap[], int len, const char* lookupValue, const char* debugInfo) {
     int idx = cn105_protocol::lookup_index(valuesMap, len, lookupValue);
     if (idx < 0) {
         ESP_LOGW("lookup", "%s caution value %s not found, returning -1", debugInfo, lookupValue);
     }
     return idx;
 }
-const char* CN105Climate::lookupByteMapValue(const char* valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo, const char* defaultValue) {
+const char* CN105Climate::lookupByteMapValue(const char* const valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo, const char* defaultValue) {
     // Check if value exists in the map first
     for (int i = 0; i < len; i++) {
         if (byteMap[i] == byteValue) {

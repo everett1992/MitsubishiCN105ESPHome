@@ -3,13 +3,13 @@
 #include "protocol_profile.h"
 #include "esphome/components/climate/climate_mode.h"
 
-static const uint8_t LOSSNAY_PROFILE = 0x34;
-static const uint8_t LOSSNAY_MODE[3] = { 0x00, 0x01, 0x02 };
+inline constexpr uint8_t LOSSNAY_PROFILE = 0x34;
+inline constexpr uint8_t LOSSNAY_MODE[3] = { 0x00, 0x01, 0x02 };
 // Lossnay values are translated to the existing internal protocol names:
 // HEAT = heat recovery, FAN = bypass, AUTO = automatic operation.
-static const char* LOSSNAY_MODE_MAP[3] = { "HEAT", "FAN", "AUTO" };
-static const uint8_t LOSSNAY_FAN[4] = { 0x01, 0x02, 0x03, 0x04 };
-static const char* LOSSNAY_FAN_MAP[4] = { "1", "2", "3", "4" };
+inline constexpr const char* LOSSNAY_MODE_MAP[3] = { "HEAT", "FAN", "AUTO" };
+inline constexpr uint8_t LOSSNAY_FAN[4] = { 0x01, 0x02, 0x03, 0x04 };
+inline constexpr const char* LOSSNAY_FAN_MAP[4] = { "1", "2", "3", "4" };
 
 namespace cn105_protocol {
 // ════════════════════════════════════════════════════════════════
