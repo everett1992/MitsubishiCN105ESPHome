@@ -144,7 +144,7 @@ inline int lookup_index(const int valuesMap[], int len, int lookupValue) {
 /// @param len         Number of entries.
 /// @param lookupValue The string to search for.
 /// @return            Index of the match, or -1 if not found.
-inline int lookup_index(const char* valuesMap[], int len, const char* lookupValue) {
+inline int lookup_index(const char* const valuesMap[], int len, const char* lookupValue) {
     for (int i = 0; i < len; i++) {
         if (strcasecmp(valuesMap[i], lookupValue) == 0) {
             return i;
@@ -198,7 +198,7 @@ inline std::optional<int> lookup_index_opt(const int valuesMap[], int len, int l
 /// @param len         Number of entries.
 /// @param lookupValue The string to search for.
 /// @return            Index of the match, or std::nullopt if not found.
-inline std::optional<int> lookup_index_opt(const char* valuesMap[], int len, const char* lookupValue) {
+inline std::optional<int> lookup_index_opt(const char* const valuesMap[], int len, const char* lookupValue) {
     for (int i = 0; i < len; i++) {
         if (strcasecmp(valuesMap[i], lookupValue) == 0) {
             return i;

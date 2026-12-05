@@ -91,7 +91,7 @@ float CN105Climate::convert_energy_usage_to_kWh(float raw_energy_usage) {
  */
 
 
-void CN105Climate::debugSettings(const char* settingName, wantedHeatpumpSettings& settings) {
+void CN105Climate::debugSettings(const char* settingName, const wantedHeatpumpSettings& settings) {
 #ifdef USE_ESP32
     ESP_LOGD(LOG_ACTION_EVT_TAG, "[%s]-> [power: %s, target °C: %.1f, mode: %s, fan: %s, vane: %s, wvane: %s, hasChanged ? -> %s, hasBeenSent ? -> %s]",
         getIfNotNull(settingName, "unnamed"),
@@ -177,7 +177,7 @@ void CN105Climate::debugClimate(const char* settingName) {
         LOG_STR_ARG(climate_swing_mode_to_string(this->swing_mode)));
 }
 
-void CN105Climate::debugSettings(const char* settingName, heatpumpSettings& settings) {
+void CN105Climate::debugSettings(const char* settingName, const heatpumpSettings& settings) {
 #ifdef USE_ESP32
     ESP_LOGD(LOG_SETTINGS_TAG, "[%s]-> [power: %s, target °C: %.1f, mode: %s, fan: %s, vane: %s, wvane: %s]",
         getIfNotNull(settingName, "unnamed"),
@@ -202,7 +202,7 @@ void CN105Climate::debugSettings(const char* settingName, heatpumpSettings& sett
 }
 
 
-void CN105Climate::debugStatus(const char* statusName, heatpumpStatus status) {
+void CN105Climate::debugStatus(const char* statusName, const heatpumpStatus& status) {
     // Déclarez un buffer (tableau de char) pour la conversion float -> string
     // 6 caractères suffisent pour "-99.9\0"
     static char outside_temp_buffer[6];
@@ -235,22 +235,39 @@ void CN105Climate::debugStatus(const char* statusName, heatpumpStatus status) {
 }
 
 
-void CN105Climate::debugSettingsAndStatus(const char* settingName, heatpumpSettings settings, heatpumpStatus status) {
+void CN105Climate::debugSettingsAndStatus(const char* settingName, const heatpumpSettings& settings, const heatpumpStatus& status) {
     this->debugSettings(settingName, settings);
     this->debugStatus(settingName, status);
 }
+
+namespace {
+/// Write one byte as "XX " and return the new end of the string.
+/// hpPacketDebug() runs for every frame in both directions, so this replaces one
+/// snprintf() call per byte (about 25 per frame) on an 80 MHz ESP8266 with no FPU.
+inline char* append_hex_byte(char* out, uint8_t byte) {
+    static constexpr char kHexDigits[] = "0123456789ABCDEF";
+    *out++ = kHexDigits[byte >> 4];
+    *out++ = kHexDigits[byte & 0x0F];
+    *out++ = ' ';
+    return out;
+}
+}  // namespace
 
 void CN105Climate::hpPacketDebug(const uint8_t* packet, unsigned int length, const char* packetDirection, const char* log_prefix) {
 #if ESPHOME_LOG_LEVEL < ESPHOME_LOG_LEVEL_DEBUG
     return;
 #endif
-    char dataStr[MAX_DATA_BYTES * 3 + 1] = "";
+    // Only the terminator needs initializing; `= ""` zero-filled all 193 bytes on every frame.
+    char dataStr[MAX_DATA_BYTES * 3 + 1];
+    dataStr[0] = '\0';
 
     if (length < 5) {
         // Fallback for too short packets
+        char* out = dataStr;
         for (unsigned int i = 0; i < length; i++) {
-            snprintf(dataStr + i * 3, 4, "%02X ", packet[i]);
+            out = append_hex_byte(out, packet[i]);
         }
+        *out = '\0';
         ESP_LOGD(packetDirection, "SHORT: %s", dataStr);
         return;
     }
@@ -300,20 +317,23 @@ void CN105Climate::hpPacketDebug(const uint8_t* packet, unsigned int length, con
 
     // HEADER: First 5 bytes
     char headerStr[5 * 3 + 1];
+    char* header_out = headerStr;
     for (unsigned int i = 0; i < 5; i++) {
-        snprintf(headerStr + i * 3, 4, "%02X ", packet[i]);
+        header_out = append_hex_byte(header_out, packet[i]);
     }
+    *header_out = '\0';
 
     // DATA: Bytes 5 to Length-2 (payload)
     unsigned int n = 0;
     for (unsigned int i = 5; i + 1 < length && n + 3 < sizeof(dataStr); i++, n += 3) {
-        snprintf(dataStr + n, 4, "%02X ", packet[i]);
+        append_hex_byte(dataStr + n, packet[i]);
     }
     dataStr[n] = '\0';
 
     // CHECKSUM: Last byte
     char csStr[3];
-    snprintf(csStr, sizeof(csStr), "%02X", packet[length - 1]);
+    append_hex_byte(csStr, packet[length - 1]);
+    csStr[2] = '\0';
 
     // Output format: [LABEL:SubLabel ] HEADER -> [ PAYLOAD ] CS
     ESP_LOGD(packetDirection, "%s|%s|->[%s](%s) <%s>",
@@ -329,14 +349,14 @@ int CN105Climate::lookupByteMapIndex(const int valuesMap[], int len, int lookupV
     }
     return idx;
 }
-int CN105Climate::lookupByteMapIndex(const char* valuesMap[], int len, const char* lookupValue, const char* debugInfo) {
+int CN105Climate::lookupByteMapIndex(const char* const valuesMap[], int len, const char* lookupValue, const char* debugInfo) {
     int idx = cn105_protocol::lookup_index(valuesMap, len, lookupValue);
     if (idx < 0) {
         ESP_LOGW("lookup", "%s caution value %s not found, returning -1", debugInfo, lookupValue);
     }
     return idx;
 }
-const char* CN105Climate::lookupByteMapValue(const char* valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo, const char* defaultValue) {
+const char* CN105Climate::lookupByteMapValue(const char* const valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo, const char* defaultValue) {
     // Check if value exists in the map first
     for (int i = 0; i < len; i++) {
         if (byteMap[i] == byteValue) {
@@ -355,19 +375,15 @@ const char* CN105Climate::lookupByteMapValue(const char* valuesMap[], const uint
     return valuesMap[0];
 }
 int CN105Climate::lookupByteMapValue(const int valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo) {
-    int result = cn105_protocol::lookup_value(valuesMap, byteMap, len, byteValue);
-    // Check if the lookup actually found a match vs returned fallback
-    bool found = false;
-    for (int i = 0; i < len; i++) {
-        if (byteMap[i] == byteValue) { found = true; break; }
+    // One scan: the optional says both what was found and whether anything was.
+    const auto value = cn105_protocol::lookup_value_opt(valuesMap, byteMap, len, byteValue);
+    if (value) return *value;
+
+    static cn105_protocol::unknown_lookup_cache unknown_int_value_logs;
+    if (cn105_protocol::first_unknown_lookup(unknown_int_value_logs, debugInfo, byteValue)) {
+        ESP_LOGD("lookup", "%s: value %d not found, returning value at index 0", debugInfo, byteValue);
     }
-    if (!found) {
-        static cn105_protocol::unknown_lookup_cache unknown_int_value_logs;
-        if (cn105_protocol::first_unknown_lookup(unknown_int_value_logs, debugInfo, byteValue)) {
-            ESP_LOGD("lookup", "%s: value %d not found, returning value at index 0", debugInfo, byteValue);
-        }
-    }
-    return result;
+    return valuesMap[0];
 }
 
 #ifndef USE_ESP32

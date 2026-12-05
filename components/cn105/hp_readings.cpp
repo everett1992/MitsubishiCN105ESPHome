@@ -76,7 +76,7 @@ void CN105Climate::getSettingsFromResponsePacket() {
 }
 
 void CN105Climate::getRoomTemperatureFromResponsePacket() {
-    auto receivedStatus = this->profile_->decode_room_status(this->data, this->currentStatus);
+    auto receivedStatus = this->profile_->decode_room_status(this->data, this->parser_.data_length(), this->currentStatus);
 
     // Update the remote temperature control sensor (Issue 290)
     if (this->remote_temp_sensor_ != nullptr) {
@@ -119,6 +119,11 @@ void CN105Climate::getErrorInfoFromResponsePacket() {
     if (this->error_code_sensor_ == nullptr) {
         return;
     }
+    if (static_cast<size_t>(this->parser_.data_length()) < cn105::CommonProtocol::ERROR_MIN_LENGTH) {
+        ESP_LOGW("Decoder", "Error info payload is %d bytes, needs %u — not publishing",
+            this->parser_.data_length(), (unsigned) cn105::CommonProtocol::ERROR_MIN_LENGTH);
+        return;
+    }
     std::string error = this->profile_->decode_error(this->data);
     if (!this->error_code_sensor_->has_state() || this->error_code_sensor_->state != error) {
         this->error_code_sensor_->publish_state(error);
@@ -126,6 +131,14 @@ void CN105Climate::getErrorInfoFromResponsePacket() {
 }
 
 void CN105Climate::getDataFromResponsePacket() {
+
+    // The reply code is the payload's first byte, so a zero-length payload has none:
+    // reading it would pick up the previous frame's byte (FrameParser does not clear its
+    // buffer) and dispatch this reply to whatever request that names.
+    if (this->parser_.data_length() < 1) {
+        ESP_LOGW("Decoder", "Ignoring a 0x62 frame with an empty payload");
+        return;
+    }
 
     // D'abord, laissons l'orchestrateur traiter les codes connus
     const uint8_t code = this->data[0];
@@ -247,7 +260,7 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
     }
 }
 
-void CN105Climate::statusChanged(heatpumpStatus status) {
+void CN105Climate::statusChanged(const heatpumpStatus& status) {
     if (status != currentStatus) {
         this->debugStatus("current", currentStatus);
         this->debugStatus("received", status);

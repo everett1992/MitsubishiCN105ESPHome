@@ -31,7 +31,20 @@ const char* LossnayProfile::fan_setting(const char* setting) const {
     return nullptr;
 }
 
+namespace {
+// Every real 0x62 payload is 16 bytes. A short one means the frame is corrupt or foreign:
+// FrameParser keeps the previous frame's bytes past the payload, so decoding them would
+// publish plausible wrong values.
+bool payload_reaches(int length, int index, const char* what) {
+    if (length > index) return true;
+    ESP_LOGW("Decoder", "%s needs payload byte %d, frame carries %d — skipping it", what, index, length);
+    return false;
+}
+}  // namespace
+
 void LossnayProfile::decode_settings() {
+    // data[3] power, data[5] mode, data[6] fan.
+    if (!payload_reaches(hp_.parser_.data_length(), 6, "Lossnay settings")) return;
     auto settings = LossnayProtocol::decode_settings(hp_.data, hp_.currentSettings);
     hp_.heatpumpUpdate(settings);
 }
@@ -41,13 +54,16 @@ void LossnayProfile::decode_status() {
     hp_.nonResponseCounter = 0;
     status.operating = false;
     status.compressorFrequency = 0;
-    status.inputPower = hp_.convert_input_power_to_W(float((hp_.data[5] << 8) | hp_.data[6]));
-    status.kWh = hp_.convert_energy_usage_to_kWh(float((hp_.data[7] << 8) | hp_.data[8]));
+    if (payload_reaches(hp_.parser_.data_length(), 8, "Lossnay power/energy")) {
+        status.inputPower = hp_.convert_input_power_to_W(float((hp_.data[5] << 8) | hp_.data[6]));
+        status.kWh = hp_.convert_energy_usage_to_kWh(float((hp_.data[7] << 8) | hp_.data[8]));
+    }
     hp_.statusChanged(status);
 }
 
 bool LossnayProfile::decode_submode() {
     // data[7] is fixed 0x40; data[8] is actual mode; data[9]/[10] repeat fan.
+    if (!payload_reaches(hp_.parser_.data_length(), 10, "Lossnay sub modes")) return false;
     return protocol_.update_actual_action(hp_.data, hp_.currentSettings.power, hp_.mode, hp_.action);
 }
 

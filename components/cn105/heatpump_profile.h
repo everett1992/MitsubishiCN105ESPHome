@@ -15,6 +15,12 @@ class HeatPumpProfile final : public Cn105ProtocolProfile {
     const char* mode_setting(const char* setting) const override;
     const char* fan_setting(const char* setting) const override;
     const char* wide_vane_setting() override;
+    // Whether the payload being decoded reaches a given index. Every real 0x62 payload is
+    // 16 bytes, so these checks are a no-op on a healthy link; they matter when a short frame
+    // passes the checksum, because FrameParser keeps the previous frame's bytes past the
+    // payload and decoding them publishes plausible wrong values.
+    bool payloadHas(size_t index, const char* what) const;
+
     void decode_settings() override;
     void decode_status() override;
     bool decode_submode() override;

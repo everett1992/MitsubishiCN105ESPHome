@@ -30,10 +30,20 @@ const char* HeatPumpProfile::fan_setting(const char* setting) const {
     return FAN_MAP[index >= 0 ? index : 0];
 }
 
+bool HeatPumpProfile::payloadHas(size_t index, const char* what) const {
+    if (static_cast<size_t>(hp_.parser_.data_length()) > index) return true;
+    ESP_LOGW("Decoder", "%s needs payload byte %u, frame carries %d — skipping it",
+        what, (unsigned) index, hp_.parser_.data_length());
+    return false;
+}
+
 void HeatPumpProfile::decode_settings() {
     heatpumpSettings receivedSettings{};
     heatpumpRunStates receivedRunStates{};
     ESP_LOGD("Decoder", "[0x02 is settings]");
+
+    // data[11] is the highest byte every settings field needs (the setpoint encoding).
+    if (!this->payloadHas(11, "Settings")) return;
 
     receivedSettings.connected = true;
 
@@ -124,7 +134,7 @@ void HeatPumpProfile::decode_settings() {
     // percentage in data[12]. This value changes when the mode is switched
     // via the IR remote (e.g. COOL→70%, DRY→50%, HEAT→40%).
     // Not all models populate this byte — it may read 0x00 on unsupported units.
-    if (hp_.target_humidity_sensor_ != nullptr) {
+    if (hp_.target_humidity_sensor_ != nullptr && this->payloadHas(12, "Target humidity")) {
         uint8_t raw_humidity = hp_.data[12];
         if (raw_humidity > 0 && raw_humidity <= 100) {
             float humidity_pct = static_cast<float>(raw_humidity);
@@ -140,7 +150,7 @@ void HeatPumpProfile::decode_settings() {
     // --- AIRFLOW CONTROL START
     if (hp_.airflow_control_select_ != nullptr) {
         if (hp_.data[10] == 0x80) {
-            if (receivedSettings.iSee) {
+            if (receivedSettings.iSee && this->payloadHas(14, "Airflow control")) {
                 auto airflow_opt = cn105_protocol::lookup_value_opt(AIRFLOW_CONTROL_MAP, AIRFLOW_CONTROL, 3, hp_.data[14]);
                 if (airflow_opt) {
                     receivedRunStates.airflow_control = *airflow_opt;
@@ -187,6 +197,8 @@ void HeatPumpProfile::decode_status() {
 
     // reset counter (because a reply indicates it is connected)
     hp_.nonResponseCounter = 0;
+    // data[3] and data[4] carry the compressor frequency and the operating flag.
+    if (!this->payloadHas(4, "Status")) return;
     {
         receivedStatus.operating = hp_.data[4];
         // Some models (e.g. PAA/PUZ combo) report noise on this byte while not operating; set report_when_idle false to
@@ -194,8 +206,16 @@ void HeatPumpProfile::decode_status() {
         // compressor frequency because they share an outdoor compressor which may be running even when this indoor unit is not.
         receivedStatus.compressorFrequency = HeatPumpProtocol::compressor_frequency(hp_.data, hp_.compressor_frequency_report_when_idle_);
     }
-    receivedStatus.inputPower = hp_.convert_input_power_to_W(float((hp_.data[5] << 8) | hp_.data[6]));
-    receivedStatus.kWh = hp_.convert_energy_usage_to_kWh(float((hp_.data[7] << 8) | hp_.data[8]));
+    if (this->payloadHas(6, "Input power")) {
+        receivedStatus.inputPower = hp_.convert_input_power_to_W(float((hp_.data[5] << 8) | hp_.data[6]));
+    } else {
+        receivedStatus.inputPower = hp_.currentStatus.inputPower;
+    }
+    if (this->payloadHas(8, "Energy usage")) {
+        receivedStatus.kWh = hp_.convert_energy_usage_to_kWh(float((hp_.data[7] << 8) | hp_.data[8]));
+    } else {
+        receivedStatus.kWh = hp_.currentStatus.kWh;
+    }
 
     // no change with this packet to roomTemperature
     receivedStatus.roomTemperature = hp_.currentStatus.roomTemperature;
@@ -208,6 +228,9 @@ bool HeatPumpProfile::decode_submode() {
     bool climate_changed = false;
 
     ESP_LOGD("Decoder", "[0x09 is sub modes]");
+
+    // data[3] sub mode, data[4] stage, data[5] auto sub mode.
+    if (!this->payloadHas(5, "Sub modes")) return false;
 
     heatpumpSettings receivedSettings{};
 
@@ -292,6 +315,9 @@ void HeatPumpProfile::decode_hvac_options() {
     // CL = circulator (1 = on, 0 = off) ! MIGHT BE SAME BYTE AS ECONOCOOL - NEEDS TESTING !
     heatpumpRunStates receivedRunStates{};
     ESP_LOGD("Decoder", "[0x42 is HVAC options]");
+
+    // data[1] air purifier, data[2] night mode, data[3] circulator.
+    if (!this->payloadHas(3, "HVAC options")) return;
 
     if (hp_.air_purifier_switch_ != nullptr) {
         receivedRunStates.air_purifier = hp_.data[1];

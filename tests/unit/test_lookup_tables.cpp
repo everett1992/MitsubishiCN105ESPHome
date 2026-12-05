@@ -7,7 +7,7 @@
 // Standalone reimplementations of lookup functions (copy from utils.cpp)
 // Avoids pulling in CN105Climate class dependencies.
 
-static const char* lookupByteMapValue(const char* valuesMap[], const uint8_t byteMap[],
+static const char* lookupByteMapValue(const char* const valuesMap[], const uint8_t byteMap[],
                                        int len, uint8_t byteValue,
                                        const char* debugInfo = "",
                                        const char* defaultValue = nullptr) {
@@ -44,7 +44,7 @@ static int lookupByteMapIndex_int(const int valuesMap[], int len, int lookupValu
     return -1;
 }
 
-static int lookupByteMapIndex_str(const char* valuesMap[], int len,
+static int lookupByteMapIndex_str(const char* const valuesMap[], int len,
                                    const char* lookupValue,
                                    const char* debugInfo = "") {
     for (int i = 0; i < len; i++) {

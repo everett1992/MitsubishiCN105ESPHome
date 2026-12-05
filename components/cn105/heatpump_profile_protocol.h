@@ -174,7 +174,7 @@ struct HeatPumpProtocol {
     }
     static void encode_control(uint8_t* packet, wantedHeatpumpSettings& wanted, const heatpumpSettings& current,
                                bool encoding_b, bool special_table, bool wide_adjust, bool split_horizontal) {
-        const auto field = [&](const char* value, const char** names, const uint8_t* bytes,
+        const auto field = [&](const char* value, const char* const* names, const uint8_t* bytes,
                                int size, int offset, int mask_offset, uint8_t mask) {
             if (value == nullptr) return;
             const int index = cn105_protocol::lookup_index(names, size, value);

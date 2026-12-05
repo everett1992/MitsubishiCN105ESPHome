@@ -7,18 +7,33 @@ namespace esphome::cn105 {
 
 // Payload fields shared by the heat-pump and Lossnay dialects.
 struct CommonProtocol {
-    static heatpumpStatus decode_room_status(const uint8_t* data, const heatpumpStatus& previous) {
+    /// A field is only decoded when the payload actually carries it. Every real 0x62
+    /// payload is 16 bytes, so these checks are a no-op on a healthy link. They matter
+    /// when a short frame passes the checksum: FrameParser does not clear its buffer
+    /// between frames, so a byte past the payload is the previous frame's byte, and
+    /// decoding it silently publishes a plausible wrong temperature.
+    static heatpumpStatus decode_room_status(const uint8_t* data, size_t length,
+                                             const heatpumpStatus& previous) {
         heatpumpStatus status = previous;
-        status.outsideAirTemperature = data[5] > 1 ? (data[5] - 128) / 2.0f : NAN;
-        if (data[6] != 0) {
-            status.roomTemperature = (static_cast<int>(data[6]) - 128) / 2.0f;
-        } else {
-            const auto room = cn105_protocol::lookup_value_opt(ROOM_TEMP_MAP, ROOM_TEMP, 32, data[3]);
-            if (room) status.roomTemperature = static_cast<float>(*room);
+        if (length > 6) {
+            status.outsideAirTemperature = data[5] > 1 ? (data[5] - 128) / 2.0f : NAN;
+            if (data[6] != 0) {
+                status.roomTemperature = (static_cast<int>(data[6]) - 128) / 2.0f;
+            } else {
+                const auto room = cn105_protocol::lookup_value_opt(ROOM_TEMP_MAP, ROOM_TEMP, 32, data[3]);
+                if (room) status.roomTemperature = static_cast<float>(*room);
+            }
         }
-        status.runtimeHours = static_cast<float>((data[11] << 16) | (data[12] << 8) | data[13]) / 60;
+        if (length > 13) {
+            status.runtimeHours = static_cast<float>((data[11] << 16) | (data[12] << 8) | data[13]) / 60;
+        }
         return status;
     }
+
+    /// Lowest payload length decode_room_status() can take anything from.
+    static constexpr size_t ROOM_STATUS_MIN_LENGTH = 7;
+    /// Lowest payload length decode_error() needs (it reads data[4] and data[5]).
+    static constexpr size_t ERROR_MIN_LENGTH = 6;
 
     template<typename Sensor>
     static void publish_if_present(Sensor* sensor, float value) {

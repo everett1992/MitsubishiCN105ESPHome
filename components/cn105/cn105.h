@@ -395,9 +395,9 @@ namespace esphome {
         void onHandshakeEvent(cn105::HandshakeEvent event);
 
         int uart_port_ = -1;
-        const char* lookupByteMapValue(const char* valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo = "", const char* defaultValue = nullptr);
+        const char* lookupByteMapValue(const char* const valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo = "", const char* defaultValue = nullptr);
         int lookupByteMapValue(const int valuesMap[], const uint8_t byteMap[], int len, uint8_t byteValue, const char* debugInfo = "");
-        int lookupByteMapIndex(const char* valuesMap[], int len, const char* lookupValue, const char* debugInfo = "");
+        int lookupByteMapIndex(const char* const valuesMap[], int len, const char* lookupValue, const char* debugInfo = "");
         int lookupByteMapIndex(const int valuesMap[], int len, int lookupValue, const char* debugInfo = "");
 
         // Returns true when the bytes were written. On false the link has been reset
@@ -412,7 +412,7 @@ namespace esphome {
 
         void heatpumpUpdate(heatpumpSettings& settings);
 
-        void statusChanged(heatpumpStatus status);
+        void statusChanged(const heatpumpStatus& status);
 
         void checkPendingWantedSettings();
         void checkPendingWantedRunStates();
@@ -423,10 +423,10 @@ namespace esphome {
 
         void hpPacketDebug(const uint8_t* packet, unsigned int length, const char* packetDirection, const char* log_prefix = "");
 
-        void debugSettings(const char* settingName, heatpumpSettings& settings);
-        void debugSettings(const char* settingName, wantedHeatpumpSettings& settings);
-        void debugStatus(const char* statusName, heatpumpStatus status);
-        void debugSettingsAndStatus(const char* settingName, heatpumpSettings settings, heatpumpStatus status);
+        void debugSettings(const char* settingName, const heatpumpSettings& settings);
+        void debugSettings(const char* settingName, const wantedHeatpumpSettings& settings);
+        void debugStatus(const char* statusName, const heatpumpStatus& status);
+        void debugSettingsAndStatus(const char* settingName, const heatpumpSettings& settings, const heatpumpStatus& status);
         void debugClimate(const char* settingName);
 
 #ifndef USE_ESP32

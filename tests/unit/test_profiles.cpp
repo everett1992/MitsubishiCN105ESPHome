@@ -165,7 +165,7 @@ TEST(HeatPumpProfile, RemoteTemperatureRoundTripsThroughRoomStatus) {
 
         uint8_t room_data[16]{};
         room_data[6] = remote[8];  // Encoding B byte echoed in 0x03 room status
-        auto status = CommonProtocol::decode_room_status(room_data, {});
+        auto status = CommonProtocol::decode_room_status(room_data, 16, {});
         EXPECT_FLOAT_EQ(status.roomTemperature, t);
 
         // Encoding A byte in packet[7] must represent the same temperature
@@ -212,7 +212,7 @@ TEST_P(RemoteTemperatureFahrenheitTest, EndToEndRoundTrip) {
         // 3a. Heat pump echoes remote temperature via Encoding B (0x03 data[6])
         uint8_t room_b[16] = {};
         room_b[6] = pkt07[8];
-        const auto status_b = CommonProtocol::decode_room_status(room_b, {});
+        const auto status_b = CommonProtocol::decode_room_status(room_b, 16, {});
         const float ui_c_b = fs.normalizeHeatpumpTemperatureToUiTemperature(status_b.roomTemperature);
         const float ha_f_b = (ui_c_b * (9.0f / 5.0f)) + 32.0f;
         EXPECT_FLOAT_EQ(ha_f_b, f) << "Encoding B round-trip failed for " << f << "F";
@@ -448,7 +448,7 @@ TEST(CommonProfile, RoomStatusPreservesOtherReportsAndDecodesRuntime) {
     data[3] = ROOM_TEMP[12];
     data[5] = 160;
     data[11] = 1; data[12] = 2; data[13] = 3;
-    auto status = CommonProtocol::decode_room_status(data, previous);
+    auto status = CommonProtocol::decode_room_status(data, 16, previous);
     EXPECT_FLOAT_EQ(status.roomTemperature, ROOM_TEMP_MAP[12]);
     EXPECT_FLOAT_EQ(status.outsideAirTemperature, 16);
     EXPECT_FLOAT_EQ(status.runtimeHours, 66051.0f / 60);
@@ -467,11 +467,11 @@ TEST(CommonProfile, RoomEncodingBAndUnknownEncodingAFallback) {
     uint8_t data[16]{};
     data[3] = 0xFF;
     data[6] = 171;
-    EXPECT_FLOAT_EQ(CommonProtocol::decode_room_status(data, previous).roomTemperature, 21.5);
+    EXPECT_FLOAT_EQ(CommonProtocol::decode_room_status(data, 16, previous).roomTemperature, 21.5);
     data[6] = 0;
     for (uint8_t outside : {0, 1}) {
         data[5] = outside;
-        auto status = CommonProtocol::decode_room_status(data, previous);
+        auto status = CommonProtocol::decode_room_status(data, 16, previous);
         EXPECT_FLOAT_EQ(status.roomTemperature, 22.5);
         EXPECT_TRUE(std::isnan(status.outsideAirTemperature));
     }
@@ -536,7 +536,7 @@ TEST(CommonProfile, OutsideAirTemperatureNotNormalizedInFahrenheitMode) {
             data[5] = static_cast<uint8_t>(outside_c * 2.0f + 128.0f);
             data[6] = static_cast<uint8_t>(22.0f * 2.0f + 128.0f);
 
-            const auto decoded = CommonProtocol::decode_room_status(data, target.currentStatus);
+            const auto decoded = CommonProtocol::decode_room_status(data, 16, target.currentStatus);
             EXPECT_TRUE(CommonProtocol::apply_status(target, decoded));
 
             // Indoor room temperature is normalized through the Fahrenheit lookup table
@@ -667,4 +667,43 @@ TEST(LossnayProfile, UnsupportedFunctionAndRunStatePayloadsRemainUntouched) {
     EXPECT_FALSE(LossnayProtocol::encode_functions(first.data(), second.data(), functions));
     LossnayProtocol::encode_run_states(first.data());
     EXPECT_EQ(first, original_first); EXPECT_EQ(second, original_second);
+}
+
+// ════════════════════════════════════════════════════════════════
+// Payload length guards: a short frame must not decode bytes it does not carry
+// ════════════════════════════════════════════════════════════════
+
+TEST(PayloadLengthGuards, RoomStatusKeepsPreviousValuesWhenTruncated) {
+    using esphome::cn105::CommonProtocol;
+    heatpumpStatus previous{};
+    previous.roomTemperature = 21.5f;
+    previous.outsideAirTemperature = 4.0f;
+    previous.runtimeHours = 1234.0f;
+
+    // A payload that stops before the temperature bytes leaves them alone, even though
+    // the buffer still holds a plausible-looking byte at those offsets.
+    uint8_t data[16] = {0x03, 0, 0, 0x20, 0, 0xC8, 0xAB, 0, 0, 0, 0, 0x01, 0x02, 0x03, 0, 0};
+    const auto kept = CommonProtocol::decode_room_status(data, 6, previous);
+    EXPECT_FLOAT_EQ(kept.roomTemperature, 21.5f);
+    EXPECT_FLOAT_EQ(kept.outsideAirTemperature, 4.0f);
+    EXPECT_FLOAT_EQ(kept.runtimeHours, 1234.0f);
+
+    // A payload long enough for the temperatures but not for the runtime counter decodes
+    // the temperatures and keeps the old runtime.
+    const auto partial = CommonProtocol::decode_room_status(data, 7, previous);
+    EXPECT_FLOAT_EQ(partial.roomTemperature, (0xAB - 128) / 2.0f);
+    EXPECT_FLOAT_EQ(partial.outsideAirTemperature, (0xC8 - 128) / 2.0f);
+    EXPECT_FLOAT_EQ(partial.runtimeHours, 1234.0f);
+
+    // The full payload decodes everything.
+    const auto full = CommonProtocol::decode_room_status(data, 16, previous);
+    EXPECT_FLOAT_EQ(full.roomTemperature, (0xAB - 128) / 2.0f);
+    EXPECT_FLOAT_EQ(full.runtimeHours, static_cast<float>((0x01 << 16) | (0x02 << 8) | 0x03) / 60);
+}
+
+TEST(PayloadLengthGuards, MinimumLengthsMatchTheBytesTheDecodersRead) {
+    using esphome::cn105::CommonProtocol;
+    // decode_room_status reads data[3], data[5] and data[6]; decode_error reads data[4..5].
+    EXPECT_EQ(CommonProtocol::ROOM_STATUS_MIN_LENGTH, 7u);
+    EXPECT_EQ(CommonProtocol::ERROR_MIN_LENGTH, 6u);
 }
