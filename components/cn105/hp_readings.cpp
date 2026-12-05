@@ -76,7 +76,7 @@ void CN105Climate::getSettingsFromResponsePacket() {
 }
 
 void CN105Climate::getRoomTemperatureFromResponsePacket() {
-    auto receivedStatus = this->profile_->decode_room_status(this->data, this->currentStatus);
+    auto receivedStatus = this->profile_->decode_room_status(this->data, this->parser_.data_length(), this->currentStatus);
 
     // Update the remote temperature control sensor (Issue 290)
     if (this->remote_temp_sensor_ != nullptr) {
@@ -117,6 +117,11 @@ void CN105Climate::terminateCycle() {
 }
 void CN105Climate::getErrorInfoFromResponsePacket() {
     if (this->error_code_sensor_ == nullptr) {
+        return;
+    }
+    if (static_cast<size_t>(this->parser_.data_length()) < cn105::CommonProtocol::ERROR_MIN_LENGTH) {
+        ESP_LOGW("Decoder", "Error info payload is %d bytes, needs %u — not publishing",
+            this->parser_.data_length(), (unsigned) cn105::CommonProtocol::ERROR_MIN_LENGTH);
         return;
     }
     std::string error = this->profile_->decode_error(this->data);
