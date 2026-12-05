@@ -412,7 +412,7 @@ namespace esphome {
 
         void heatpumpUpdate(heatpumpSettings& settings);
 
-        void statusChanged(heatpumpStatus status);
+        void statusChanged(const heatpumpStatus& status);
 
         void checkPendingWantedSettings();
         void checkPendingWantedRunStates();
@@ -423,10 +423,10 @@ namespace esphome {
 
         void hpPacketDebug(const uint8_t* packet, unsigned int length, const char* packetDirection, const char* log_prefix = "");
 
-        void debugSettings(const char* settingName, heatpumpSettings& settings);
-        void debugSettings(const char* settingName, wantedHeatpumpSettings& settings);
-        void debugStatus(const char* statusName, heatpumpStatus status);
-        void debugSettingsAndStatus(const char* settingName, heatpumpSettings settings, heatpumpStatus status);
+        void debugSettings(const char* settingName, const heatpumpSettings& settings);
+        void debugSettings(const char* settingName, const wantedHeatpumpSettings& settings);
+        void debugStatus(const char* statusName, const heatpumpStatus& status);
+        void debugSettingsAndStatus(const char* settingName, const heatpumpSettings& settings, const heatpumpStatus& status);
         void debugClimate(const char* settingName);
 
 #ifndef USE_ESP32

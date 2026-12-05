@@ -91,7 +91,7 @@ float CN105Climate::convert_energy_usage_to_kWh(float raw_energy_usage) {
  */
 
 
-void CN105Climate::debugSettings(const char* settingName, wantedHeatpumpSettings& settings) {
+void CN105Climate::debugSettings(const char* settingName, const wantedHeatpumpSettings& settings) {
 #ifdef USE_ESP32
     ESP_LOGD(LOG_ACTION_EVT_TAG, "[%s]-> [power: %s, target °C: %.1f, mode: %s, fan: %s, vane: %s, wvane: %s, hasChanged ? -> %s, hasBeenSent ? -> %s]",
         getIfNotNull(settingName, "unnamed"),
@@ -177,7 +177,7 @@ void CN105Climate::debugClimate(const char* settingName) {
         LOG_STR_ARG(climate_swing_mode_to_string(this->swing_mode)));
 }
 
-void CN105Climate::debugSettings(const char* settingName, heatpumpSettings& settings) {
+void CN105Climate::debugSettings(const char* settingName, const heatpumpSettings& settings) {
 #ifdef USE_ESP32
     ESP_LOGD(LOG_SETTINGS_TAG, "[%s]-> [power: %s, target °C: %.1f, mode: %s, fan: %s, vane: %s, wvane: %s]",
         getIfNotNull(settingName, "unnamed"),
@@ -202,7 +202,7 @@ void CN105Climate::debugSettings(const char* settingName, heatpumpSettings& sett
 }
 
 
-void CN105Climate::debugStatus(const char* statusName, heatpumpStatus status) {
+void CN105Climate::debugStatus(const char* statusName, const heatpumpStatus& status) {
     // Déclarez un buffer (tableau de char) pour la conversion float -> string
     // 6 caractères suffisent pour "-99.9\0"
     static char outside_temp_buffer[6];
@@ -235,7 +235,7 @@ void CN105Climate::debugStatus(const char* statusName, heatpumpStatus status) {
 }
 
 
-void CN105Climate::debugSettingsAndStatus(const char* settingName, heatpumpSettings settings, heatpumpStatus status) {
+void CN105Climate::debugSettingsAndStatus(const char* settingName, const heatpumpSettings& settings, const heatpumpStatus& status) {
     this->debugSettings(settingName, settings);
     this->debugStatus(settingName, status);
 }

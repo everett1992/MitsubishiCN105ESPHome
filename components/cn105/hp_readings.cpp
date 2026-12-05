@@ -247,7 +247,7 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
     }
 }
 
-void CN105Climate::statusChanged(heatpumpStatus status) {
+void CN105Climate::statusChanged(const heatpumpStatus& status) {
     if (status != currentStatus) {
         this->debugStatus("current", currentStatus);
         this->debugStatus("received", status);
